@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# ============================================================
+#  Olfactometer one-shot protection build (apelock + Nuitka)
+#  跨平台：Linux / macOS（Windows 用 build_protected.bat）
+#  Usage: ./build_protected.sh [client_fp] [license_id]
+# ============================================================
+set -e
+cd "$(dirname "$0")"
+
+APEROOT="H_PLACEHOLDER_APEROOT"
+SRC="${APEROOT}/../Olfactometer/src/oec.py"
+SRCDIR="H_PLACEHOLDER_SRCDIR"
+OUT="$(pwd)/protected"
+BUILD="$(mktemp -d)"
+CLIENT_FP="$1"
+LICID="${2:-OEC-$(date +%s)}"
+EXE="apebox"
+
+echo "============================================================"
+echo " Olfactometer protected build (apelock + Nuitka, $(uname -s))"
+echo "============================================================"
+
+# ---- 0. 前置 ----
+command -v python3 >/dev/null || { echo "[ERROR] python3 not in PATH"; exit 1; }
+python3 -c "import PyQt5, serial, nuitka" 2>/dev/null || {
+  echo "[ERROR] missing deps: pip3 install PyQt5 pyserial nuitka"; exit 1; }
+[ -f "$SRC" ] || { echo "[ERROR] source not found: $SRC"; exit 1; }
+if [ ! -f "build_keys/private.pem" ]; then
+  echo "[i] no keypair, generating..."
+  mkdir -p build_keys
+  python3 -m apelock genkeys -d build_keys || exit 1
+fi
+
+# ---- 1. 混淆 ----
+echo "[1/5] obfuscate (strings + flatten + dyn strict + private + anti-dump)..."
+python3 build_oec_step1.py "$APEROOT" "$SRC" "$BUILD" || exit 1
+
+# ---- 2. 许可证（可选）----
+LICARG=""
+if [ -n "$CLIENT_FP" ]; then
+  echo "[2/5] issue license (bind $CLIENT_FP)..."
+  python3 -m apelock ops issue --key build_keys/private.pem \
+    --product oec --expiry 2030-12-31 --id "$LICID" \
+    --bind "$CLIENT_FP" --lic-dir "$BUILD" || exit 1
+  cp "$BUILD/$LICID.lic" "$BUILD/oec_locked.py.lic"
+  LICARG="--license $APEROOT/keys/public.pem --product oec"
+else
+  echo "[2/5] skip license (self-test mode)"
+fi
+
+# ---- 3. Nuitka ----
+echo "[3/5] Nuitka onefile build (with logo, ~3-10 min)..."
+cp "$SRCDIR/logo.ico" "$BUILD/" 2>/dev/null || true
+cd "$BUILD"
+python3 -m nuitka --plugin-enable=pyqt5 --onefile --output-dir=. \
+  --output-filename=oec_native.exe --include-module=uuid \
+  --include-package=serial --include-data-files=logo.ico=logo.ico \
+  --windows-icon-from-ico=logo.ico --windows-console-mode=disable \
+  $LICARG oec_locked.py > nuitka.log 2>&1 || {
+  echo "[ERROR] Nuitka failed: $BUILD/nuitka.log"; exit 1; }
+ls -la oec_native.exe
+
+# ---- 4. 归档 ----
+echo "[4/5] archive..."
+cp oec_native.exe "$OUT/"
+cp oec_locked.py "$OUT/"
+[ -f "$BUILD/$LICID.lic" ] && cp "$BUILD/$LICID.lic" "$OUT/"
+[ -f "$BUILD/oec_locked.py.lic" ] && cp "$BUILD/oec_locked.py.lic" "$OUT/"
+cp logo.ico "$OUT/" 2>/dev/null || true
+
+# ---- 5. 冒烟 ----
+echo "[5/5] smoke (10s)..."
+./oec_native.exe & SMOKE_PID=$!
+sleep 10
+ps -p $SMOKE_PID > /dev/null && echo "✅ 进程存活（GUI 已启动）" \
+  || echo "⚠️ 进程已退出（检查日志）"
+kill $SMOKE_PID 2>/dev/null || true
+
+echo "============================================================"
+echo " DONE. Deliverable: $OUT/oec_native.exe"
+echo "============================================================"
+rm -rf "$BUILD"
+exit 0

@@ -1,0 +1,84 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "apelock"
+version = "1.11.92"
+description = "ApeLock 猿锁 — Python/Java/C# 源码混淆（Python 字节码加壳 + Nuitka 原生编译 + C 运行时 + 项目级 RFT + Ed25519 许可证 + 机器绑定；Java/C# 源码级预处理 + ProGuard/R8/ConfuserEx 适配）"
+readme = "README.md"
+requires-python = ">=3.6"
+# 双轨授权：非商业免费 / 商业付费（详见 LICENSE）。
+# PEP 621 表形式：setuptools 61+（含 Python 3.6/3.7 可用的旧版）与新版均兼容；
+# 字符串形式 `license = "..."` 需 setuptools>=77，会破坏“纯标准库 + 老解释器可构建”声明。
+license = { text = "ApeLock Dual License (Non-Commercial Free / Commercial Paid)" }
+authors = [{ name = "ApeLock" }]
+keywords = ["obfuscator", "protect", "bytecode", "packer"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.6",
+    "Programming Language :: Python :: 3.7",
+    "Programming Language :: Python :: 3.8",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Environment :: Console",
+    "License :: Other/Proprietary License",
+    "Topic :: Security",
+    "Topic :: Software Development :: Build Tools",
+]
+
+# 零第三方依赖，纯标准库（aes 加密模式与许可证签发需 cryptography）
+dependencies = []
+
+[project.optional-dependencies]
+crypto = ["cryptography>=3.4"]
+ai = ["numpy"]
+
+[project.scripts]
+apelock = "apelock.cli:main"
+
+[tool.setuptools]
+# v1.11.92：公开分发为「客户端 + 打包工具」形态；在线证书签发/验证服务、
+# 打包中心 Web UI、Service Host 等服务端代码由私有服务端仓库独立部署，
+# 不随 PyPI 包分发。服务端命令在 CLI 中给出明确降级提示。
+packages = ["apelock", "apelock.langs", "apelock.runtime_src",
+            "apelock.cli_pkg"]
+# v1.11.91：内置 Nuitka 4.4.1（apelock/_vendor/nuitka-4.4.1/）目录名带
+# 连字符，不是合法 Python 包名，无法列入 packages；只能用 MANIFEST.in
+# 的 recursive-include + include-package-data 让它随 wheel 分发。
+# 显式开启，避免不同 setuptools 版本默认值差异导致 wheel 再次漏文件。
+include-package-data = true
+
+[tool.setuptools.package-data]
+# C 运行时源码随包分发：pip 安装后 apelock build-runtime 也能本机编译
+apelock = ["runtime_src/apelockrt.c"]
+# P1 Web UI：静态资源（CSS/JS/vendored htmx）随包分发，离线可用
+# v1.11.92：Web UI 静态资源随服务端私有部署，不再进入公开 wheel
+
+[tool.ruff]
+line-length = 88
+target-version = "py38"
+# v1.11.63：内置第三方源码（Nuitka 4.4.1）不参与自有代码 lint——与
+# tests/test_module_size.py 的体量核算、py38 语法门禁保持同一口径。
+# 不加这条，`ruff check apelock` 会被 vendor 里的 PLC0206 等规则判红。
+extend-exclude = ["apelock/_vendor"]
+
+[tool.ruff.lint]
+# 保守起步：语法错误 + pyflakes（未定义名/未用变量/重定义）。
+# 不启用风格类规则（E501 等），存量代码不因 lint 大改。
+select = ["E9", "F63", "F7", "F82", "F401", "F811", "F841"]
+
+[tool.ruff.lint.per-file-ignores]
+# 测试里故意保留未用变量/重定义（构建产物对拍需要）
+"tests/*" = ["F401", "F811", "F841"]
+
+[tool.pytest.ini_options]
+# scripts/k230/apelock_test.py 等是跑在 MicroPython 板子上的目标端脚本
+# （os.chdir('/sdcard') / sys.print_exception），在 Windows CPython 下
+# 收集阶段就会抛错并中断整套回归。默认只收集 tests/；需要单独运行
+# 板端脚本时显式指定路径即可。
+testpaths = ["tests"]

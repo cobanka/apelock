@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+*.pem
+*.key
+*.lic
+salt.bin
+apelock_keys/
+.pytest_cache/
+.ruff_cache/
+apelock/_vendor/nuitka-*/

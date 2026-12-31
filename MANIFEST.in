@@ -1,0 +1,55 @@
+include README.md
+include LICENSE
+include LICENSE-MIT-LEGACY
+include THIRD_PARTY_NOTICES.md
+include pyproject.toml
+include apelock/runtime_src/apelockrt.c
+include apelock/langs/*.py
+# v1.11.91：内置 Nuitka 4.4.1 随包分发——README 承诺“内置编译器、目标机
+# 无需安装 Nuitka”，但 _vendor 目录名带连字符不是 Python 包，必须靠
+# include_package_data + 本 recursive-include 才能进 sdist/wheel。
+# 缺此规则 wheel 实测仅 156 文件、vendor 命中 0，pip 安装后 --rt c 的
+# 内置编译回退全部失效。
+recursive-include apelock/_vendor *
+recursive-include docs *.md
+recursive-include scripts *.sh *.bat *.py *.template
+# v1.11.92：公开 sdist 不含内部测试套件（大量测试依赖私有服务端模块）
+# recursive-include tests *.py
+
+# v1.11.92：公开分发仅含客户端/打包工具；在线证书签发/验证服务、
+# 打包中心 Web UI、Service Host 等服务端代码不进 sdist/wheel
+exclude apelock/licserver.py
+exclude apelock/mcp_server.py
+exclude apelock/mcp_buildnode_tools.py
+exclude apelock/mcp_host_tools.py
+exclude apelock/webui.py
+exclude apelock/webui_i18n.py
+exclude apelock/license_center.py
+exclude apelock/rpc_client.py
+exclude apelock/status_adapter.py
+exclude apelock/cli_pkg/_service_cmd.py
+exclude apelock/cli_pkg/_desktop_cmd.py
+prune apelock/packaging/
+prune apelock/service_host/
+prune apelock/core_v2/
+prune apelock/desktop/
+prune deploy/
+exclude docs/SERVICE_HOST.md
+exclude docs/MCP_SERVER.md
+exclude docs/KEYTICKET_SERVER_DEPLOY.md
+exclude docs/DEPLOYMENT_TARGET_SERVER.md
+exclude docs/HIGH_SECURITY_TICKET.md
+exclude docs/PACKAGING_CENTER.md
+
+# 不分发构建产物与敏感文件
+prune tests
+prune build/
+prune dist/
+prune *.egg-info/
+prune __pycache__
+prune apelock_keys/
+prune apelock_runtime/
+prune apebox/target/
+# vendor 内缓存不进发布包（本地跑 lint / 编译产生的垃圾）
+prune apelock/_vendor/nuitka-4.4.1/.ruff_cache
+global-exclude *.pyc __pycache__ *.pem *.lic *.key *.whl salt.bin apelock.trace.log
